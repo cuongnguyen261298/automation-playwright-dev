@@ -19,7 +19,8 @@ export default function () {
     "https://gateway.integration.gridly.com/gridly/api/v1/app/databases/8stjt67s8qs/views/6zrsbp4j541/records/fetch";
   const headers = {
     Accept: "application/json",
-    Authorization: "ApiKey eWHe8dWT6mbeup",
+    // Pass the key at run time: k6 run -e GRIDLY_API_KEY=xxx big-grid.ts
+    Authorization: `ApiKey ${__ENV.GRIDLY_API_KEY}`,
   };
 
   let scrollPayload = JSON.stringify({

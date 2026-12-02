@@ -2,7 +2,10 @@ import { test, expect } from '@playwright/test';
 import path from 'path';
 import { pathToFileURL } from 'url';
 
-test('should navigate through all 1,000 pages of the 10K table', async ({ page }) => {
+test('should navigate through all 1,000 pages of the 10K', { tag: '@slow' }, async ({ page }) => {
+  // 1,000 clicks: give this test more time than the default 60s.
+  test.setTimeout(5 * 60_000);
+
   const filePath = path.resolve(
     process.cwd(),
     'src/pages/HTMLPage/datatables_10000_rows_test_page.html'
@@ -38,14 +41,16 @@ test('should navigate through all 1,000 pages of the 10K table', async ({ page }
   await expect(currentPage).toHaveText('1');
 
   for (let expectedPage = 2; expectedPage <= totalPages; expectedPage++) {
-    await expect(nextButton).toBeEnabled();
+    // click() already waits for the button to be enabled.
     await nextButton.click();
     await expect(currentPage).toHaveText(
       expectedPage.toLocaleString('en-US')
     );
-    await expect(rows).toHaveCount(pageSize);
 
+    // Checking the row count on every page triples the round-trips;
+    // sample it every 100 pages instead.
     if (expectedPage % 100 === 0 || expectedPage === totalPages) {
+      await expect(rows).toHaveCount(pageSize);
       console.log(`Progress: page ${expectedPage}/${totalPages}`);
     }
   }

@@ -1,0 +1,105 @@
+name: Playwright WebKit Tests
+
+on:
+  # main/master already run WebKit in playwright.yml (browser matrix),
+  # so this workflow only covers develop to avoid duplicate runs.
+  push:
+    branches: [ develop ]
+  pull_request:
+    branches: [ develop ]
+  schedule:
+    - cron: '0 14 * * sat'
+  workflow_dispatch:
+    inputs:
+      test_environment:
+        description: 'Environment to run tests against'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - production
+          - develop
+          - staging
+      test_path:
+        description: 'Specific test file or folder (e.g. src/tests/Saucedemo/SignInTest.test.ts)'
+        required: false
+        default: 'src/tests'
+        type: string
+      workers:
+        description: 'Number of parallel workers'
+        required: false
+        default: '2'
+        type: string
+
+concurrency:
+  group: webkit-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+  NODE_ENV: ${{ inputs.test_environment || 'production' }}
+
+jobs:
+  test-webkit:
+    name: WebKit (Safari) Tests
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-webkit
+          restore-keys: |
+            playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
+      - name: Install Playwright browsers (WebKit & Chromium)
+        # WebKit runs the tests; Chromium is required by globalSetup for auth cookies
+        run: npx playwright install --with-deps webkit chromium
+
+      - name: Run Playwright tests on WebKit
+        run: |
+          TEST_PATH="${{ inputs.test_path || 'src/tests' }}"
+          WORKERS="${{ inputs.workers || '2' }}"
+          echo "Running tests against environment: $NODE_ENV"
+          echo "Target tests: $TEST_PATH"
+          echo "Workers: $WORKERS"
+          npx playwright test $TEST_PATH -c ci.playwright.config.ts --project=webkit --workers=$WORKERS
+
+      - name: Upload Playwright HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-webkit-report
+          path: playwright-report/
+          retention-days: 30
+
+      - name: Upload Allure results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-webkit
+          path: allure-results/
+          retention-days: 30
+
+      - name: Upload test traces & failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkit-failure-artifacts
+          path: test-results/
+          retention-days: 14

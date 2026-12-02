@@ -6,9 +6,9 @@ import { ai } from "@zerostep/playwright";
 // test.skip('Sign in successful to integration grid', async ({ page }) => {
 //   await page.goto("https://integration.gridly.com/");
 //   await ai('Focus to the Enter your the email to continue field', { page, test });
-//   await ai(`Input 'cnp@gridly.com' into the Enter your the email to continue field`, {page, test});
+//   await ai(`Input '${process.env.GRIDLY_EMAIL}' into the Enter your the email to continue field`, {page, test});
 //   await ai('Focus to the Enter your password field', { page, test });
-//   await ai(`Input '@7Nghinla3nghinxoi' into the Enter your password field`, {page, test});
+//   await ai(`Input '${process.env.GRIDLY_PASSWORD}' into the Enter your password field`, {page, test});
 //   await ai(`Click 'Sign in' Button`, {page, test});
 //   await ai(`Click 'Back' button`, {page, test});
 // });

@@ -92,6 +92,7 @@ playwright-demo/
 │   ├── constants/              # Shared constants
 │   ├── core/                   # Framework core (base test, global setup, shared data)
 │   │   ├── baseTest.ts
+│   │   ├── env.ts              # loads src/env/.env.<NODE_ENV> once
 │   │   ├── globalSetup.ts
 │   │   └── sharedUserData.ts
 │   ├── env/                    # Environment variable files (.env.*)
@@ -114,7 +115,8 @@ playwright-demo/
 │   │   └── ...
 │   └── utils/                  # Utility helpers
 ├── playwright.config.ts        # Default Playwright config (local)
-├── ci.playwright.config.ts     # CI-specific Playwright config
+├── ci.playwright.config.ts     # Same config with CI mode forced on
+├── tsconfig.json               # TypeScript (strict) for `npm run typecheck`
 ├── Jenkinsfile                 # Jenkins pipeline definition
 ├── package.json
 └── README.md
@@ -132,9 +134,24 @@ npx playwright test
 
 ### Run all tests in headed mode (visible browser)
 
+Tests run **headless by default** (faster). To watch the browser:
+
 ```bash
-npm run test:production
+npm run test:headed      # same as: npx playwright test --headed
 ```
+
+### Handy npm scripts
+
+| Script                  | What it does                                                        |
+|-------------------------|---------------------------------------------------------------------|
+| `npm test`              | All projects (api + chromium + firefox + webkit)                    |
+| `npm run test:chromium` | Chromium + API/unit specs                                           |
+| `npm run test:fast`     | Chromium + API, skipping tests tagged `@slow` (e.g. the 10K table)  |
+| `npm run test:api`      | Only API/unit specs, without the Saucedemo login setup              |
+| `npm run test:ci`       | Run with the CI config                                              |
+| `npm run report`        | Open the last HTML report                                           |
+| `npm run clean`         | Delete `allure-results`, `test-results`, `playwright-report`        |
+| `npm run typecheck`     | TypeScript type check (`tsc --noEmit`)                              |
 
 ### Run a specific test file
 
@@ -154,6 +171,14 @@ npx playwright test src/tests/Saucedemo/login.test.ts --debug
 npx playwright test --grep "login"
 ```
 
+### Run tests on WebKit (Safari engine)
+
+```bash
+npm run test:webkit
+# or directly with Playwright CLI:
+npx playwright test --project=webkit
+```
+
 ### Run with a specific config (CI config)
 
 ```bash
@@ -164,12 +189,15 @@ npx playwright test -c ci.playwright.config.ts
 
 ## Reporters
 
-The framework is configured with two reporters by default:
+The framework is configured with three reporters:
 
 | Reporter            | Description                                        |
 |---------------------|----------------------------------------------------|
-| `line`              | Concise terminal output (built-in)                 |
+| `list` / `line`     | Terminal output (`list` locally, `line` on CI)     |
+| `html`              | Built-in Playwright HTML report (`playwright-report/`) |
 | `allure-playwright` | Rich HTML report via [Allure](https://allurereport.org/) |
+
+> `allure-results/` is not cleaned between runs. Run `npm run clean` before a run if you want an Allure report of that run only.
 
 ### View the built-in Playwright HTML report
 
@@ -192,14 +220,33 @@ npx allure open allure-report
 
 ## Environment Configuration
 
-| File                       | Purpose                             |
-|----------------------------|-------------------------------------|
-| `playwright.config.ts`     | Local development config            |
-| `ci.playwright.config.ts`  | CI pipeline config (dynamic workers)|
+| File                       | Purpose                                                     |
+|----------------------------|-------------------------------------------------------------|
+| `src/core/env.ts`          | Loads `src/env/.env.<NODE_ENV>` once and exposes typed `env` values |
+| `playwright.config.ts`     | The single config (`createConfig()`); CI mode turns on when `CI` is set |
+| `ci.playwright.config.ts`  | Same config with CI mode forced on (for Jenkins, where `CI` may be unset) |
 
-Key differences in CI config:
-- `workers` is set dynamically: `process.env.CI ? 1 : undefined`
-- `video.size` is explicitly set to `1920×1080`
+What CI mode changes:
+
+| Setting   | Local                | CI                 |
+|-----------|----------------------|--------------------|
+| `retries` | 0                    | 1                  |
+| `workers` | half of the CPU cores| 2 (override with `--workers`) |
+| `trace`   | `retain-on-failure`  | `on-first-retry`   |
+| `video`   | `retain-on-failure`  | `on-first-retry`   |
+| `forbidOnly` | false             | true               |
+
+### Projects
+
+| Project    | Runs                                                              |
+|------------|-------------------------------------------------------------------|
+| `api`      | Specs that need no browser (`Algorithm/`, `ApiTest/`), run **once** |
+| `chromium`, `firefox`, `webkit` | All browser specs                             |
+
+### Authentication (globalSetup)
+
+`src/core/globalSetup.ts` logs in every Saucedemo user **in parallel** before the run and saves the sessions to `src/.auth/*.json`. Tests reuse them with `test.use({ storageState: UserCredential.X })`. All accounts are defined once in `src/core/sharedUserData.ts` (`USERS`).
+Set `SKIP_AUTH_SETUP=1` to skip it when you only run tests that don't need Saucedemo.
 
 ---
 
@@ -207,25 +254,33 @@ Key differences in CI config:
 
 ### GitHub Actions
 
-The workflow is defined in [`.github/workflows/playwright.yml`](.github/workflows/playwright.yml).
+The repository provides three GitHub Actions workflows:
 
-#### Triggers
+1. **Default Test Suite**: [`.github/workflows/playwright.yml`](.github/workflows/playwright.yml) — typecheck, then a parallel matrix job per browser (chromium + api, firefox, webkit)
+2. **WebKit (Safari) Test Suite**: [`.github/workflows/playwright-webkit.yml`](.github/workflows/playwright-webkit.yml)
+3. **Scheduled run (every 5h)**: [`.github/workflows/playwright-scheduled.yml`](.github/workflows/playwright-scheduled.yml)
+
+#### WebKit Workflow Features
+- **Triggers**: Push and PR on `develop` (main/master are covered by the default suite's matrix); weekly Saturday schedule; and manual runs via `workflow_dispatch`.
+- **Custom Inputs**: Run specific test files (`test_path`), target environment (`production`, `develop`, `staging`), and customize parallel workers (`workers`).
+- **Artifacts**: Uploads Playwright HTML report, Allure test results, and failure traces automatically.
+
+#### Default Workflow Triggers
 
 | Trigger    | Details                                          |
 |------------|--------------------------------------------------|
 | `push`     | Runs on every push to the `main` branch          |
+| `pull_request` | PRs targeting `main` / `master`              |
 | `schedule` | Runs automatically every **Saturday at 12:00 UTC** |
+| `workflow_dispatch` | Manual run                              |
 
-> **Note:** Pull request triggers are currently commented out — uncomment `pull_request` in the workflow to enable them.
+A newer push to the same branch cancels the run still in progress.
 
 #### Pipeline steps
 
-1. **Checkout** — clones the repository
-2. **Setup Node.js 20** — with npm cache enabled
-3. **Install dependencies** — `npm ci`
-4. **Install Playwright browsers** — `npx playwright install --with-deps`
-5. **Run tests** — `npx playwright test`
-6. **Upload report artifact** — Playwright HTML report saved for 30 days
+1. **Typecheck** — `npm run typecheck` (fails fast before any browser starts)
+2. **Matrix per browser** (in parallel): checkout → Node.js 22 with npm cache → `npm ci` → cached Playwright browsers → install only the browser under test (+ chromium for globalSetup) → `npx playwright test --project=<browser>`
+3. **Artifacts** — `playwright-report-<browser>` (30 days) and, on failure, `test-results-<browser>` with traces/videos (7 days)
 
 #### 🔍 Where to trace testing output
 
@@ -238,7 +293,7 @@ You can trace CI test results in **three places** on GitHub:
 
 2. **Downloadable Playwright HTML report (artifact)**
    - On the same workflow run page, scroll to the bottom → **Artifacts** section
-   - Download the **`playwright-report`** artifact (`.zip`)
+   - Download the **`playwright-report-<browser>`** artifact (`.zip`)
    - Unzip and open `index.html` in your browser for a rich, interactive report with traces, screenshots, and videos
 
 3. **GitHub Actions summary**
@@ -250,7 +305,7 @@ You can trace CI test results in **three places** on GitHub:
 
 ### Jenkins
 
-The pipeline is defined in [`Jenkinsfile`](Jenkinsfile). It runs inside a `node:23.11.0` Docker container and provides **parameterized builds**:
+The pipeline is defined in [`Jenkinsfile`](Jenkinsfile). It runs inside the official `mcr.microsoft.com/playwright` Docker image (browsers preinstalled — keep its tag in sync with `@playwright/test`) and provides **parameterized builds**:
 
 | Parameter          | Options                              | Default      |
 |--------------------|--------------------------------------|--------------|
@@ -259,7 +314,7 @@ The pipeline is defined in [`Jenkinsfile`](Jenkinsfile). It runs inside a `node:
 | `BRANCH_NAME`      | Any branch name                      | `develop`    |
 | `TEST_FILE`        | Test file or folder path             | `src/tests`  |
 
-Uses `ci.playwright.config.ts` with 3 parallel workers.
+Uses `ci.playwright.config.ts` with 3 parallel workers. `TEST_ENVIRONMENT` is passed as `NODE_ENV`, so `src/env/.env.<TEST_ENVIRONMENT>` is loaded. Failed tests mark the build **UNSTABLE**, and reports/traces are archived as build artifacts.
 
 ---
 
@@ -299,6 +354,9 @@ Run K6 performance scripts:
 
 ```bash
 k6 run <path-to-script>
+
+# big-grid.ts needs an API key (never commit it):
+k6 run -e GRIDLY_API_KEY=xxxx src/tests/K6-Performance/big-grid.ts
 ```
 
 K6 test scripts are located in `src/tests/K6-Performance/`.
@@ -309,12 +367,9 @@ K6 test scripts are located in `src/tests/K6-Performance/`.
 
 ## Code Quality
 
-This project uses **Husky** + **lint-staged** for pre-commit hooks:
-
-- **ESLint** — linting TypeScript files (`npm run lint`)
-- **Prettier** — code formatting (`npm run format`)
-
-Hooks are triggered automatically on `git commit` for staged `.ts` files.
+- **TypeScript** — `npm run typecheck` (strict mode, see `tsconfig.json`)
+- **Prettier** — `npm run format` / `npm run format:check`
+- **Husky** + **lint-staged** config is present (`lint-staged` runs Prettier on staged `.ts` files). To enable the hook: `npm i -D lint-staged && echo "npx lint-staged" > .husky/pre-commit`.
 
 ---
 
@@ -322,5 +377,5 @@ Hooks are triggered automatically on `git commit` for staged `.ts` files.
 
 | Dependency              | License     |
 |-------------------------|-------------|
-| puppeteer, allure, bare | Apache-2.0  |
-| dotenv, zerostep, ollama, proxy, husky, prettier | MIT |
+| allure, typescript      | Apache-2.0  |
+| dotenv, zerostep, ollama, husky, prettier | MIT |

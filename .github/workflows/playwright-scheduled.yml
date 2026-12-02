@@ -1,0 +1,92 @@
+name: Playwright Scheduled Tests (every 5h)
+
+on:
+  schedule:
+    # GitHub cron runs in UTC: 00:00, 05:00, 10:00, 15:00, 20:00 UTC
+    # = 07:00, 12:00, 17:00, 22:00, 03:00 Asia/Saigon (UTC+7)
+    - cron: '0 */5 * * *'
+  workflow_dispatch:
+    inputs:
+      test_environment:
+        description: 'Environment to run tests against'
+        required: true
+        default: 'production'
+        type: choice
+        options: [production, develop, staging]
+      browser:
+        description: 'Browser project'
+        required: true
+        default: 'chromium'
+        type: choice
+        options: [chromium, firefox, webkit]
+      test_path:
+        description: 'Specific test file or folder'
+        required: false
+        default: 'src/tests'
+        type: string
+
+concurrency:
+  group: scheduled-${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  CI: true
+  NODE_ENV: ${{ inputs.test_environment || 'production' }}
+
+jobs:
+  test:
+    name: Scheduled run (${{ inputs.browser || 'chromium' }})
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ inputs.browser || 'chromium' }}
+
+      - name: Install Playwright browsers
+        # Chromium is always needed by globalSetup (auth cookies)
+        run: npx playwright install --with-deps chromium ${{ inputs.browser || 'chromium' }}
+
+      - name: Run Playwright tests
+        run: |
+          npx playwright test ${{ inputs.test_path || 'src/tests' }} \
+            -c ci.playwright.config.ts \
+            --project=${{ inputs.browser || 'chromium' }} --project=api
+
+      - name: Upload Playwright HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_number }}
+          path: playwright-report/
+          retention-days: 14
+
+      - name: Upload Allure results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: allure-results-${{ github.run_number }}
+          path: allure-results/
+          retention-days: 14
+
+      - name: Upload failure artifacts (traces, videos)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-artifacts-${{ github.run_number }}
+          path: test-results/
+          retention-days: 7

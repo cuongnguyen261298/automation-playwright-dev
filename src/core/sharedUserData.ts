@@ -1,10 +1,6 @@
-import dotenv from "dotenv";
+import { env } from "./env";
 
-dotenv.config({
-  //Based on loaded variables in .NODE_ENV, else based on loaded variables in .production file
-  path: `src/env/.env.${process.env.NODE_ENV || "production"}`,
-});
-
+/** Storage-state file of each Saucedemo user (created by globalSetup). */
 export enum UserCredential {
   STANDARD_USER = "src/.auth/standard_user.json",
   LOCKED_OUT_USER = "src/.auth/locked_out_user.json",
@@ -13,66 +9,47 @@ export enum UserCredential {
   VISUAL_USER = "src/.auth/visual_user.json",
 }
 
+export type UserKey = keyof typeof UserCredential;
+
+export interface SaucedemoUser {
+  username: string;
+  password: string;
+  storageState: UserCredential;
+  /** false for users that Saucedemo refuses to log in (locked_out_user). */
+  canLogin: boolean;
+}
+
+const user = (
+  key: UserKey,
+  fallbackName: string,
+  canLogin = true,
+): SaucedemoUser => ({
+  username: process.env[key] || fallbackName,
+  password: env.passwordForAll,
+  storageState: UserCredential[key],
+  canLogin,
+});
+
+/** Single source of truth for every Saucedemo account. */
+export const USERS: Record<UserKey, SaucedemoUser> = {
+  STANDARD_USER: user("STANDARD_USER", "standard_user"),
+  LOCKED_OUT_USER: user("LOCKED_OUT_USER", "locked_out_user", false),
+  PROBLEM_USER: user("PROBLEM_USER", "problem_user"),
+  ERROR_USER: user("ERROR_USER", "error_user"),
+  VISUAL_USER: user("VISUAL_USER", "visual_user"),
+};
+
+/** Kept for backward compatibility: storageState path -> [username, password]. */
 export class SharedUserData {
   private constructor() {
-    // singleton, one instance only
-    throw Error("Cannot instantiate class, Only use private props/methods");
+    throw Error("Cannot instantiate class, only use static members");
   }
 
-  private static _accountMap = new Map<string, [string, string]>([
-    [
-      UserCredential.STANDARD_USER,
-      [
-        process.env.STANDARD_USER || "standard_user",
-        process.env.PASSWORD_FOR_ALL || "secret_sauce",
-      ],
-    ],
-    [
-      UserCredential.LOCKED_OUT_USER,
-      [
-        process.env.LOCKED_OUT_USER || "locked_out_user",
-        process.env.PASSWORD_FOR_ALL || "secret_sauce",
-      ],
-    ],
-    [
-      UserCredential.PROBLEM_USER,
-      [
-        process.env.PROBLEM_USER || "problem_user",
-        process.env.PASSWORD_FOR_ALL || "secret_sauce",
-      ],
-    ],
-    [
-      UserCredential.ERROR_USER,
-      [
-        process.env.ERROR_USER || "error_user",
-        process.env.PASSWORD_FOR_ALL || "secret_sauce",
-      ],
-    ],
-    [
-      UserCredential.VISUAL_USER,
-      [
-        process.env.VISUAL_USER || "visual_user",
-        process.env.PASSWORD_FOR_ALL || "secret_sauce",
-      ],
-    ],
-  ]);
-
-  //The underscore prefix, uniquely distinguish an entity
-  private static _name: string;
+  private static _accountMap = new Map<string, [string, string]>(
+    Object.values(USERS).map((u) => [u.storageState, [u.username, u.password]]),
+  );
 
   public static get accountMap() {
     return SharedUserData._accountMap;
-  }
-
-  public static set accountMap(value) {
-    SharedUserData._accountMap = value;
-  }
-
-  public static get name(): string {
-    return SharedUserData._name;
-  }
-
-  public static set name(value: string) {
-    SharedUserData._name = value;
   }
 }

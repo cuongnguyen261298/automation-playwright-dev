@@ -1,6 +1,5 @@
-import { Page, Locator } from "@playwright/test";
+import { Page } from "@playwright/test";
 import BasePage from "../BasePage/basePage";
-import { waitForResponseWithAction } from "../BasePage/networkUtil";
 
 export class OnlineCalculatorPage extends BasePage {
   constructor(rootPage: Page) {
@@ -8,7 +7,7 @@ export class OnlineCalculatorPage extends BasePage {
   }
 
   async goTo(
-    url = "https://www.online-calculator.com//html5/simple/index.php",
+    url = "https://www.online-calculator.com/html5/simple/index.php",
   ) {
     await this.browserPage.goto(url);
   }
@@ -27,11 +26,7 @@ export class OnlineCalculatorPage extends BasePage {
       });
     });
 
-    console.log("Tọa độ của các nút trên máy tính:");
-    coordinates.forEach((coord) => {
-      console.log(
-        `Top: ${coord.top}, Left: ${coord.left}, Width: ${coord.width}, Height: ${coord.height}`,
-      );
-    });
+    console.log("Tọa độ của các nút trên máy tính:", coordinates);
+    return coordinates;
   }
 }
