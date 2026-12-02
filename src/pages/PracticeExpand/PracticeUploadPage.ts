@@ -2,27 +2,24 @@ import { Page } from "@playwright/test";
 import BasePage from "../BasePage/basePage";
 import path from "path";
 import fs from "fs/promises";
+import { env } from "../../core/env";
 
 export class PracticeUploadPage extends BasePage {
-  fileInputLocator = this.browserPage.getByTestId("file-input");
-  fileSubmitLocator = this.browserPage.getByTestId("file-submit");
-  txtFileUploaded = (fileName: string) =>
-    this.browserPage.locator(`//*[contains(text(), '${fileName}')]`);
+  readonly fileInputLocator = this.browserPage.getByTestId("file-input");
+  readonly fileSubmitLocator = this.browserPage.getByTestId("file-submit");
+  txtFileUploaded = (fileName: string) => this.browserPage.getByText(fileName);
 
   constructor(browserPage: Page) {
     super(browserPage);
   }
 
-  async goTo(url: string = `https://practice.expandtesting.com/upload`) {
+  async goTo(url = `${env.practiceExpandUrl}/upload`) {
     await this.browserPage.goto(url);
   }
 
   async uploadSingleFile(fileName: string) {
     const filePath = path.join("src", "testData", fileName);
-    await Promise.all([
-      // this.browserPage.waitForEvent('filechooser'),
-      this.fileInputLocator.setInputFiles(filePath),
-    ]);
+    await this.fileInputLocator.setInputFiles(filePath);
     await this.fileSubmitLocator.click();
   }
 
@@ -35,20 +32,13 @@ export class PracticeUploadPage extends BasePage {
             return;
         }
 
-        const outputContent = [];
-        let isFirstFile = true;
+        const outputContent: string[] = [];
 
         for (const file of csvFiles) {
             const filePath = path.join(inputDir, file);
             const stats = await fs.stat(filePath);
             if (stats.isFile()) {
-                const content = await fs.readFile(filePath, 'utf-8');
-                if (isFirstFile) {
-                    outputContent.push(`${content}`);
-                    isFirstFile = false;
-                } else {
-                    outputContent.push(`${content}`);
-                }
+                outputContent.push(await fs.readFile(filePath, 'utf-8'));
             }
         }
 

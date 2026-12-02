@@ -6,6 +6,8 @@ export default abstract class BasePage {
 
   constructor(browserPage: Page) {
     this.browserPage = browserPage;
+    // Registers the current page for helpers that use getPage() (assertUtils).
+    // Safe because each worker runs one test at a time.
     setPage(browserPage);
   }
 

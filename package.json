@@ -1,38 +1,47 @@
 {
   "name": "playwright-demo",
   "version": "1.0.0",
-  "main": "index.js",
+  "private": true,
+  "description": "Playwright + TypeScript E2E automation framework",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "lint": "eslint src",
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:production": "playwright test --headed",
+    "test:chromium": "playwright test --project=chromium --project=api",
+    "test:webkit": "playwright test --project=webkit",
+    "test:api": "SKIP_AUTH_SETUP=1 playwright test --project=api",
+    "test:fast": "playwright test --project=chromium --project=api --grep-invert @slow",
+    "test:ci": "playwright test -c ci.playwright.config.ts",
+    "report": "playwright show-report",
+    "clean": "node -e \"for (const d of ['allure-results','allure-report','test-results','playwright-report']) require('fs').rmSync(d,{recursive:true,force:true})\"",
+    "typecheck": "tsc --noEmit",
     "format": "prettier src --write",
-    "test:production": "npx playwright test --headed",
+    "format:check": "prettier src --check",
     "prepare": "husky"
   },
   "lint-staged": {
     "*.ts": [
-      "npm run lint",
-      "npm run format"
+      "prettier --write"
     ]
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
   "devDependencies": {
     "@faker-js/faker": "^10.0.0",
     "@playwright/test": "^1.54.2",
-    "@types/dotenv": "^6.1.1",
     "@types/k6": "^1.3.1",
     "@types/node": "^24.2.0",
-    "allure-playwright": "^3.3.3",
-    "prettier": "^3.6.2"
-  },
-  "dependencies": {
     "@zerostep/playwright": "^0.1.5",
+    "allure-playwright": "^3.3.3",
     "dotenv": "^17.2.1",
     "husky": "^9.1.7",
     "ollama": "^0.5.18",
-    "puppeteer": "^24.16.1"
+    "prettier": "^3.6.2",
+    "typescript": "^6.0.3"
   }
 }

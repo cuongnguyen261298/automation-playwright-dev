@@ -1,31 +1,29 @@
+import { Page } from "@playwright/test";
 import { getPage } from "./pageUtil";
 
+/**
+ * Runs a UI action and waits for the matching network response.
+ * The listener is registered BEFORE the action so a fast response is not missed.
+ */
 export async function waitForResponseWithAction({
   requestUrlPathToMatch,
   uiAction,
   statusCode,
   requestMethod,
-  delay,
+  page = getPage(),
 }: {
   requestUrlPathToMatch: string;
-  uiAction: Promise<void>;
+  uiAction: () => Promise<unknown>;
   statusCode: number;
   requestMethod?: string;
-  delay?: number;
+  page?: Page;
 }) {
-  delay = delay ?? 0;
-  await Promise.all([
-    getPage().waitForResponse((resp) => {
-      const urlMatches = resp.url().includes(requestUrlPathToMatch);
-      const statusMatches = resp.status() === statusCode;
-      const methodMatches =
-        !requestMethod || resp.request().method() === requestMethod;
-
-      return urlMatches && statusMatches && methodMatches;
-    }),
-    uiAction,
-  ]);
-  if (delay > 0) {
-    await new Promise((resolve) => setTimeout(resolve, delay));
-  }
+  const responsePromise = page.waitForResponse(
+    (resp) =>
+      resp.url().includes(requestUrlPathToMatch) &&
+      resp.status() === statusCode &&
+      (!requestMethod || resp.request().method() === requestMethod),
+  );
+  await uiAction();
+  return responsePromise;
 }

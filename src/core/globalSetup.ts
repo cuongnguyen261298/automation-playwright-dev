@@ -1,81 +1,54 @@
 import { chromium } from "@playwright/test";
-import dotenv from "dotenv";
+import fs from "fs";
 import path from "path";
-import { fileURLToPath } from "url";
+import { env } from "./env";
+import { USERS } from "./sharedUserData";
 import { SignInPage } from "../pages/Saucedemo/SignInPage";
-import { UserCredential } from "../core/sharedUserData";
 
-const logger = console;
+/**
+ * Logs every Saucedemo user in ONCE (in parallel) and saves the storage state
+ * to src/.auth/<user>.json so tests can skip the UI login.
+ */
+async function setUpAuthStates() {
+  const browser = await chromium.launch();
+  try {
+    await Promise.all(
+      Object.entries(USERS).map(async ([key, user]) => {
+        const context = await browser.newContext({ baseURL: env.saucedemoUrl });
+        try {
+          const page = await context.newPage();
+          const signInPage = new SignInPage(page);
+          await signInPage.goTo();
+          await signInPage.loginSwagLabs(user.username, user.password);
 
-dotenv.config({
-  //Based on loaded variables in .NODE_ENV, else based on loaded variables in .production file
-  path: `src/env/.env.${process.env.NODE_ENV || "production"}`,
-});
+          if (user.canLogin) {
+            await page.waitForURL(/inventory\.html/);
+          } else {
+            await signInPage.errorMessage.waitFor();
+          }
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+          const state = await context.storageState();
+          // Saucedemo's session cookie expires after ~10 minutes, which breaks
+          // long runs. Turn it into a session cookie so it lives for the whole run.
+          state.cookies = state.cookies.map((c) => ({ ...c, expires: -1 }));
 
-async function setUpCookie() {
-  logger.info("Setup Cookie is running...");
-  logger.info("__dirname is:", __dirname);
-  const users = [
-    {
-      name: 'STANDARD_USER',
-      authFile: path.join(
-        __dirname,
-        `../.auth/${process.env.STANDARD_USER}.json`
-      ),
-    },
-    {
-      name: 'LOCKED_OUT_USER',
-      authFile: path.join(
-        __dirname,
-        `../.auth/${process.env.LOCKED_OUT_USER}.json`
-      ),
-    },
-    {
-      name: 'PROBLEM_USER',
-      authFile: path.join(
-        __dirname,
-        `../.auth/${process.env.PROBLEM_USER}.json`
-      ),
-    },
-    {
-      name:'ERROR_USER',
-      authFile: path.join(__dirname, `../.auth/${process.env.ERROR_USER}.json`),
-    },
-    {
-      name: 'VISUAL_USER',
-      authFile: path.join(
-        __dirname,
-        `../.auth/${process.env.VISUAL_USER}.json`
-      ),
-    },
-  ];
-  const browser = await chromium.launch({ headless: true });
-  console.log("Logger have user:", users);
-
-  for (const user of users) {
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    // init signIn page object for Saucedemo Page
-    const signInPage = new SignInPage(page);
-
-    await signInPage.goTo(`${process.env.SAUCEDEMO_URL}`);
-    await signInPage.signInWith(UserCredential[user.name as keyof typeof UserCredential]);
-    console.log("signInWith: ", UserCredential[user.name as keyof typeof UserCredential])
-
-    await context.storageState({ path: user.authFile });
-    await context.close();
-    logger.info(`Saved cookie for ${user.name}`);
+          fs.mkdirSync(path.dirname(user.storageState), { recursive: true });
+          fs.writeFileSync(user.storageState, JSON.stringify(state, null, 2));
+          console.info(`[globalSetup] saved auth state for ${key}`);
+        } finally {
+          await context.close();
+        }
+      }),
+    );
+  } finally {
+    await browser.close();
   }
-
-  await browser.close();
 }
 
 async function globalSetup() {
-  if (process.env.PWDEBUG) return;
-  await setUpCookie();
+  // PWDEBUG: reuse existing auth files. SKIP_AUTH_SETUP=1: tests that don't need Saucedemo.
+  if (process.env.PWDEBUG || process.env.SKIP_AUTH_SETUP) return;
+  await setUpAuthStates();
 }
 
 export default globalSetup;

@@ -60,7 +60,7 @@ test.skip("Ollama chat", async ({}) => {
 });
 
 test.skip("Ollama chat with image", async ({}) => {
-  const imageBuffer = fs.readFileSync("tests/images/img_001.jpg");
+  const imageBuffer = fs.readFileSync("src/tests/Images/img_001.jpg");
   const imageTest = imageBuffer.toString("base64");
   const gen = await ollama.chat({
     model: "llava",
@@ -77,7 +77,7 @@ test.skip("Ollama chat with image", async ({}) => {
 
 //exceed timeout
 test.skip("Ollama chat, extract text with image", async ({}) => {
-  const imageBuffer = fs.readFileSync("tests/images/img_001.jpg");
+  const imageBuffer = fs.readFileSync("src/tests/Images/img_001.jpg");
   const imageTest = imageBuffer.toString("base64");
 
   const gen = await ollama.chat({
@@ -96,7 +96,7 @@ test.skip("Ollama chat, extract text with image", async ({}) => {
 
 //exceed timeout
 test.skip("Ollama chat, The man who wear the white clothes", async ({}) => {
-  const imageBuffer = fs.readFileSync("tests/images/img_001.jpg");
+  const imageBuffer = fs.readFileSync("src/tests/Images/img_001.jpg");
   const imageTest = imageBuffer.toString("base64");
 
   const gen = await ollama.chat({

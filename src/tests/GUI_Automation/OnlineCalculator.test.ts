@@ -1,12 +1,12 @@
 import { test } from "../../core/baseTest";
 
-test.describe("", () => {
+test.describe("Online calculator >", () => {
   // arrange
   test.beforeEach(async ({ onlineCalculatorPage }) => {
     await onlineCalculatorPage.goTo();
   });
 
-  test(`should clicking 1 + 1"`, async ({ onlineCalculatorPage }) => {
+  test(`should read calculator coordinates`, async ({ onlineCalculatorPage }) => {
     await onlineCalculatorPage.getCoordinate();
   });
 });

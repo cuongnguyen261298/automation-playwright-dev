@@ -1,6 +1,9 @@
 import { test } from "../../core/baseTest";
 import { UserCredential } from "../../core/sharedUserData";
-import { verifyElementExist } from "../../utils/assertUtils";
+import {
+  verifyElementExist,
+  verifyElementHaveText,
+} from "../../utils/assertUtils";
 import { Information } from "../../constants/Saucedemo";
 
 const users = [
@@ -35,45 +38,33 @@ const users = [
   },
 ];
 
-users.forEach(({ name, account, productAddToCart }) => {
+// Every test gets a fresh browser context (empty cart from the saved session),
+// so no reset / "back home" clean-up steps are needed after each test.
+for (const { name, account, productAddToCart } of users) {
   test.describe(`Add to cart suite > user: ${name}`, () => {
-    test.use({
-      storageState: account,
-    });
-    // arrange
-    test.beforeEach(async ({ inventoryPage }) => {
-      await inventoryPage.goTo();
-    });
-    test.afterEach(async ({ inventoryPage }) => {
-      await inventoryPage.resetAppState();
-    });
+    test.use({ storageState: account });
 
     test(`should add product list via storage with ${name}`, async ({
       inventoryPage,
     }) => {
+      await inventoryPage.goTo();
       await inventoryPage.addtoCartWithProductName(productAddToCart);
-      await verifyElementExist(inventoryPage.cartBadgeLocator);
+      await verifyElementHaveText(
+        inventoryPage.cartBadgeLocator,
+        String(productAddToCart.length),
+      );
     });
   });
-});
+}
 
-users.forEach(({ name, account, productAddToCart }) => {
+for (const { name, account, productAddToCart } of users) {
   test.describe(`Order suite > user: ${name}`, () => {
-    test.use({
-      storageState: account,
-    });
+    test.use({ storageState: account });
     test.skip(
       account === UserCredential.PROBLEM_USER ||
         account === UserCredential.ERROR_USER,
-      `Skip tests for ${name}`
+      `Known checkout bugs for ${name}`,
     );
-    // arrange
-    test.beforeEach(async ({ inventoryPage }) => {
-      await inventoryPage.goTo();
-    });
-    test.afterEach(async ({ completePage }) => {
-      await completePage.clickBackHome();
-    });
 
     test(`should order successful with ${name}`, async ({
       inventoryPage,
@@ -82,6 +73,7 @@ users.forEach(({ name, account, productAddToCart }) => {
       overviewPage,
       completePage,
     }) => {
+      await inventoryPage.goTo();
       await inventoryPage.addtoCartWithProductName(productAddToCart);
       await inventoryPage.gotoShopCart();
       await cartPage.clickCheckoutYourCart();
@@ -94,4 +86,4 @@ users.forEach(({ name, account, productAddToCart }) => {
       await verifyElementExist(completePage.txtOrdered);
     });
   });
-});
+}
